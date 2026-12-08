@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PONG — Classic Arcade</title>
+  <style>
+    :root {
+      --bg: #080b10;
+      --panel: #101622;
+      --border: #1f2a3d;
+      --fg: #eef4ff;
+      --muted: #8494ad;
+      --accent: #4df0ff;
+      --accent-2: #ff5c8a;
+      --glow: rgba(77, 240, 255, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 50% 20%, rgba(77, 240, 255, 0.08), transparent 55%),
+        radial-gradient(circle at 50% 90%, rgba(255, 92, 138, 0.06), transparent 50%),
+        var(--bg);
+      color: var(--fg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      font-size: 1.05rem;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .group {
+      display: inline-flex;
+      align-items: center;
+      background: #0a0f18;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .group-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      padding: 0 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    button {
+      font: inherit;
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    button:hover {
+      color: var(--fg);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    button.active {
+      color: #061018;
+      background: var(--accent);
+      font-weight: 700;
+      box-shadow: 0 0 12px var(--glow);
+    }
+
+    button.action-btn {
+      background: #131c2c;
+      border: 1px solid var(--border);
+      color: var(--fg);
+      padding: 6px 11px;
+    }
+
+    button.action-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #04060a;
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.6),
+        inset 0 0 40px rgba(77, 240, 255, 0.05);
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: none;
+    }
+
+    .stage-wrap.paused canvas,
+    .stage-wrap.menu canvas {
+      cursor: default;
+    }
+
+    .scanlines {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.022) 0px,
+        rgba(255, 255, 255, 0.022) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      opacity: 0.7;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      background: rgba(4, 6, 10, 0.72);
+      backdrop-filter: blur(3px);
+      transition: opacity 0.18s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      letter-spacing: 0.22em;
+      margin-bottom: 10px;
+      text-shadow: 0 0 22px var(--glow);
+    }
+
+    .overlay p {
+      color: var(--muted);
+      font-size: 0.92rem;
+      max-width: 480px;
+      line-height: 1.5;
+      margin-bottom: 20px;
+    }
+
+    .primary-btn {
+      background: var(--accent);
+      color: #061018;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.08em;
+      padding: 11px 26px;
+      border-radius: 8px;
+      box-shadow: 0 0 20px var(--glow);
+    }
+
+    .primary-btn:hover {
+      background: #7bf4ff;
+      color: #061018;
+    }
+
+    .footer-hints {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px 18px;
+      padding: 0 4px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      background: var(--panel);
+      color: var(--fg);
+      font-size: 0.74rem;
+    }
+
+    @media (max-width: 680px) {
+      .topbar {
+        padding: 8px 10px;
+      }
+      .group-label {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>PONG</span>
+      </div>
+
+      <div class="controls">
+        <div class="group" role="group" aria-label="Game Mode">
+          <span class="group-label">Mode</span>
+          <button type="button" data-mode="1p" class="active">1P vs AI</button>
+          <button type="button" data-mode="2p">2P Local</button>
+        </div>
+
+        <div class="group" id="difficultyGroup" role="group" aria-label="AI Difficulty">
+          <span class="group-label">AI</span>
+          <button type="button" data-diff="easy">Easy</button>
+          <button type="button" data-diff="medium" class="active">Med</button>
+          <button type="button" data-diff="hard">Hard</button>
+        </div>
+
+        <div class="group" role="group" aria-label="Target Score">
+          <span class="group-label">First to</span>
+          <button type="button" data-win="5">5</button>
+          <button type="button" data-win="7" class="active">7</button>
+          <button type="button" data-win="11">11</button>
+        </div>
+
+        <button type="button" id="pauseBtn" class="action-btn">Pause</button>
+        <button type="button" id="resetBtn" class="action-btn">Reset</button>
+        <button type="button" id="soundBtn" class="action-btn" aria-pressed="true">Sound: ON</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap menu" id="stageWrap">
+      <canvas id="gameCanvas" width="960" height="600"></canvas>
+      <div class="scanlines" aria-hidden="true"></div>
+
+      <div class="overlay" id="overlay">
+        <h1 id="overlayTitle">PONG</h1>
+        <p id="overlaySubtitle">
+          Deflect the ball past your opponent. Hit near the paddle edges for sharper angles and faster rallies.
+        </p>
+        <button type="button" id="startBtn" class="primary-btn">START MATCH</button>
+      </div>
+    </main>
+
+    <footer class="footer-hints">
+      <div id="controlsHint">
+        P1: <span class="kbd">W</span> / <span class="kbd">S</span> or <span class="kbd">↑</span> / <span class="kbd">↓</span> or Mouse/Touch
+      </div>
+      <div>
+        <span class="kbd">Space</span> Start / Pause &nbsp;·&nbsp;
+        <span class="kbd">R</span> Reset &nbsp;·&nbsp;
+        <span class="kbd">M</span> Mute
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const stageWrap = document.getElementById("stageWrap");
+      const overlay = document.getElementById("overlay");
+      const overlayTitle = document.getElementById("overlayTitle");
+      const overlaySubtitle = document.getElementById("overlaySubtitle");
+      const startBtn = document.getElementById("startBtn");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const soundBtn = document.getElementById("soundBtn");
+      const difficultyGroup = document.getElementById("difficultyGroup");
+      const controlsHint = document.getElementById("controlsHint");
+
+      const W = canvas.width;
+      const H = canvas.height;
+      const PADDLE_W = 14;
+      const PADDLE_H = 96;
+      const PADDLE_MARGIN = 28;
+      const PADDLE_SPEED = 540;
+      const BALL_SIZE = 14;
+      const BALL_BASE_SPEED = 450;
+      const BALL_MAX_SPEED = 940;
+      const BALL_SPEED_INC = 28;
+      const MAX_BOUNCE_ANGLE = (54 * Math.PI) / 180;
+
+      const AI_PRESETS = {
+        easy: { maxSpeed: 310, reactionError: 34, lookAhead: 0.25 },
+        medium: { maxSpeed: 440, reactionError: 16, lookAhead: 0.55 },
+        hard: { maxSpeed: 575, reactionError: 5, lookAhead: 0.85 },
+      };
+
+      const state = {
+        mode: "1p",
+        difficulty: "medium",
+        winScore: 7,
+        phase: "menu", // "menu" | "serve" | "playing" | "paused" | "gameover"
+        soundEnabled: true,
+        serveTimer: 0,
+        serveDir: 1,
+        rally: 0,
+        bestRally: 0,
+        winner: null,
+        aiTargetOffset: 0,
+        trail: [],
+        particles: [],
+      };
+
+      const leftPaddle = {
+        x: PADDLE_MARGIN,
+        y: (H - PADDLE_H) / 2,
+        vy: 0,
+        score: 0,
+        flash: 0,
+      };
+
+      const rightPaddle = {
+        x: W - PADDLE_MARGIN - PADDLE_W,
+        y: (H - PADDLE_H) / 2,
+        vy: 0,
+        score: 0,
+        flash: 0,
+      };
+
+      const ball = {
+        x: W / 2,
+        y: H / 2,
+        vx: BALL_BASE_SPEED,
+        vy: 0,
+        speed: BALL_BASE_SPEED,
+      };
+
+      const keys = new Set();
+      let pointerYLeft = null;
+      let pointerYRight = null;
+
+      // Retro Web Audio synthesizer
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!state.soundEnabled) return null;
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return null;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration, type = "square", volume = 0.08, delay = 0) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime + delay;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.01);
+      }
+
+      const sfx = {
+        paddle: () => playTone(520, 0.065, "square", 0.07),
+        wall: () => playTone(290, 0.055, "square", 0.055),
+        score: () => {
+          playTone(210, 0.14, "sawtooth", 0.08, 0);
+          playTone(145, 0.2, "sawtooth", 0.08, 0.11);
+        },
+        win: () => {
+          [440, 554.37, 659.25, 880].forEach((freq, i) => {
+            playTone(freq, 0.14, "square", 0.075, i * 0.09);
+          });
+        },
+      };
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function spawnParticles(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 70 + Math.random() * 210;
+          state.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 0.25 + Math.random() * 0.25,
+            maxLife: 0.5,
+            color,
+            size: 2 + Math.random() * 3,
+          });
+        }
+      }
+
+      function resetBall(direction) {
+        ball.x = W / 2;
+        ball.y = H / 2;
+        ball.speed = BALL_BASE_SPEED;
+        const spread = (Math.random() * 0.55 - 0.275); // gentle initial angle
+        ball.vx = Math.cos(spread) * ball.speed * direction;
+        ball.vy = Math.sin(spread) * ball.speed;
+        state.trail = [];
+        state.rally = 0;
+        state.aiTargetOffset = (Math.random() * 2 - 1) * AI_PRESETS[state.difficulty].reactionError;
+      }
+
+      function resetMatch(startImmediately = false) {
+        leftPaddle.score = 0;
+        rightPaddle.score = 0;
+        leftPaddle.y = (H - PADDLE_H) / 2;
+        rightPaddle.y = (H - PADDLE_H) / 2;
+        leftPaddle.flash = 0;
+        rightPaddle.flash = 0;
+        state.winner = null;
+        state.bestRally = 0;
+        state.particles = [];
+        state.serveDir = Math.random() < 0.5 ? 1 : -1;
+        resetBall(state.serveDir);
+
+        if (startImmediately) {
+          state.phase = "serve";
+          state.serveTimer = 0.65;
+          updateUI();
+        } else {
+          state.phase = "menu";
+          updateUI();
+        }
+      }
+
+      function startOrResume() {
+        ensureAudio();
+        if (state.phase === "menu" || state.phase === "gameover") {
+          resetMatch(true);
+        } else if (state.phase === "paused") {
+          state.phase = "playing";
+          updateUI();
+        }
+      }
+
+      function togglePause() {
+        if (state.phase === "playing" || state.phase === "serve") {
+          state.phase = "paused";
+          updateUI();
+        } else if (state.phase === "paused") {
+          state.phase = "playing";
+          updateUI();
+        }
+      }
+
+      function updateUI() {
+        stageWrap.classList.remove("menu", "paused");
+        if (state.phase === "menu" || state.phase === "gameover") {
+          stageWrap.classList.add("menu");
+        } else if (state.phase === "paused") {
+          stageWrap.classList.add("paused");
+        }
+
+        difficultyGroup.style.display = state.mode === "1p" ? "inline-flex" : "none";
+        pauseBtn.textContent = state.phase === "paused" ? "Resume" : "Pause";
+        pauseBtn.disabled = state.phase === "menu" || state.phase === "gameover";
+
+        if (state.mode === "1p") {
+          controlsHint.innerHTML =
+            'P1: <span class="kbd">W</span> / <span class="kbd">S</span> or <span class="kbd">↑</span> / <span class="kbd">↓</span> or Mouse/Touch';
+        } else {
+          controlsHint.innerHTML =
+            'P1: <span class="kbd">W</span> / <span class="kbd">S</span> &nbsp;·&nbsp; P2: <span class="kbd">↑</span> / <span class="kbd">↓</span> (or touch left/right halves)';
+        }
+
+        if (state.phase === "menu") {
+          overlay.classList.remove("hidden");
+          overlayTitle.textContent = "PONG";
+          overlaySubtitle.textContent =
+            state.mode === "1p"
+              ? `1 Player vs ${state.difficulty.toUpperCase()} AI · First to ${state.winScore} points.`
+              : `2 Players Local · First to ${state.winScore} points.`;
+          startBtn.textContent = "START MATCH";
+        } else if (state.phase === "paused") {
+          overlay.classList.remove("hidden");
+          overlayTitle.textContent = "PAUSED";
+          overlaySubtitle.textContent = `Score: ${leftPaddle.score} – ${rightPaddle.score} · Best rally: ${state.bestRally}`;
+          startBtn.textContent = "RESUME";
+        } else if (state.phase === "gameover") {
+          overlay.classList.remove("hidden");
+          overlayTitle.textContent = `${state.winner} WINS`;
+          overlaySubtitle.textContent = `Final score ${leftPaddle.score} – ${rightPaddle.score} · Longest rally: ${state.bestRally} hits`;
+          startBtn.textContent = "PLAY AGAIN";
+        } else {
+          overlay.classList.add("hidden");
+        }
+      }
+
+      // Predict ball Y when reaching AI paddle X (accounting for top/bottom wall bounces)
+      function predictBallY(targetX) {
+        if (ball.vx <= 0) return H / 2;
+        const time = (targetX - ball.x) / ball.vx;
+        if (time <= 0) return ball.y;
+        const minY = BALL_SIZE / 2;
+        const maxY = H - BALL_SIZE / 2;
+        const span = maxY - minY;
+        let projected = ball.y - minY + ball.vy * time;
+        const period = span * 2;
+        projected = ((projected % period) + period) % period;
+        if (projected > span) {
+          projected = period - projected;
+        }
+        return projected + minY;
+      }
+
+      function updatePaddles(dt) {
+        // Left paddle (Player 1)
+        let leftDir = 0;
+        if (keys.has("KeyW") || (state.mode === "1p" && keys.has("ArrowUp"))) leftDir -= 1;
+        if (keys.has("KeyS") || (state.mode === "1p" && keys.has("ArrowDown"))) leftDir += 1;
+
+        if (leftDir !== 0) {
+          pointerYLeft = null; // keyboard takes over cleanly
+          leftPaddle.vy = leftDir * PADDLE_SPEED;
+          leftPaddle.y += leftPaddle.vy * dt;
+        } else if (pointerYLeft !== null) {
+          const targetY = pointerYLeft - PADDLE_H / 2;
+          const diff = targetY - leftPaddle.y;
+          leftPaddle.vy = clamp(diff / Math.max(dt, 0.001), -PADDLE_SPEED, PADDLE_SPEED);
+          leftPaddle.y += diff * Math.min(1, dt * 24);
+        } else {
+          leftPaddle.vy = 0;
+        }
+        leftPaddle.y = clamp(leftPaddle.y, 0, H - PADDLE_H);
+
+        // Right paddle (AI or Player 2)
+        if (state.mode === "2p") {
+          let rightDir = 0;
+          if (keys.has("ArrowUp")) rightDir -= 1;
+          if (keys.has("ArrowDown")) rightDir += 1;
+
+          if (rightDir !== 0) {
+            pointerYRight = null;
+            rightPaddle.vy = rightDir * PADDLE_SPEED;
+            rightPaddle.y += rightPaddle.vy * dt;
+          } else if (pointerYRight !== null) {
+            const targetY = pointerYRight - PADDLE_H / 2;
+            const diff = targetY - rightPaddle.y;
+            rightPaddle.vy = clamp(diff / Math.max(dt, 0.001), -PADDLE_SPEED, PADDLE_SPEED);
+            rightPaddle.y += diff * Math.min(1, dt * 24);
+          } else {
+            rightPaddle.vy = 0;
+          }
+        } else {
+          const preset = AI_PRESETS[state.difficulty];
+          const center = rightPaddle.y + PADDLE_H / 2;
+          let targetY = H / 2;
+
+          if (ball.vx > 0) {
+            const predicted = predictBallY(rightPaddle.x - BALL_SIZE / 2);
+            targetY =
+              ball.y * (1 - preset.lookAhead) +
+              predicted * preset.lookAhead +
+              state.aiTargetOffset;
+          }
+
+          const delta = targetY - center;
+          const deadZone = 6;
+          if (Math.abs(delta) > deadZone) {
+            const step = clamp(delta * 7, -preset.maxSpeed, preset.maxSpeed);
+            rightPaddle.vy = step;
+            rightPaddle.y += step * dt;
+          } else {
+            rightPaddle.vy = 0;
+          }
+        }
+        rightPaddle.y = clamp(rightPaddle.y, 0, H - PADDLE_H);
+
+        leftPaddle.flash = Math.max(0, leftPaddle.flash - dt * 4);
+        rightPaddle.flash = Math.max(0, rightPaddle.flash - dt * 4);
+      }
+
+      function handlePaddleBounce(paddle, isLeft) {
+        const halfBall = BALL_SIZE / 2;
+        const paddleCenter = paddle.y + PADDLE_H / 2;
+        const relativeIntersect = clamp((ball.y - paddleCenter) / (PADDLE_H / 2), -1, 1);
+        const bounceAngle = relativeIntersect * MAX_BOUNCE_ANGLE;
+
+        ball.speed = Math.min(BALL_MAX_SPEED, ball.speed + BALL_SPEED_INC);
+        const dir = isLeft ? 1 : -1;
+        ball.vx = Math.cos(bounceAngle) * ball.speed * dir;
+        ball.vy = Math.sin(bounceAngle) * ball.speed + paddle.vy * 0.12;
+
+        // Re-normalize velocity to keep speed consistent after adding slight paddle english
+        const mag = Math.hypot(ball.vx, ball.vy);
+        ball.vx = (ball.vx / mag) * ball.speed;
+        ball.vy = (ball.vy / mag) * ball.speed;
+
+        ball.x = isLeft ? paddle.x + PADDLE_W + halfBall : paddle.x - halfBall;
+        paddle.flash = 1;
+        state.rally += 1;
+        state.bestRally = Math.max(state.bestRally, state.rally);
+        state.aiTargetOffset =
+          (Math.random() * 2 - 1) * AI_PRESETS[state.difficulty].reactionError;
+
+        sfx.paddle();
+        spawnParticles(ball.x, ball.y, isLeft ? "#4df0ff" : "#ff5c8a", 12);
+      }
+
+      function updateBall(dt) {
+        // Sub-step high speeds to prevent tunneling through paddles
+        const steps = Math.max(1, Math.ceil((ball.speed * dt) / 8));
+        const subDt = dt / steps;
+        const halfBall = BALL_SIZE / 2;
+
+        for (let i = 0; i < steps; i++) {
+          ball.x += ball.vx * subDt;
+          ball.y += ball.vy * subDt;
+
+          // Top & bottom wall bounce
+          if (ball.y - halfBall <= 0) {
+            ball.y = halfBall;
+            ball.vy = Math.abs(ball.vy);
+            sfx.wall();
+            spawnParticles(ball.x, halfBall, "#eef4ff", 6);
+          } else if (ball.y + halfBall >= H) {
+            ball.y = H - halfBall;
+            ball.vy = -Math.abs(ball.vy);
+            sfx.wall();
+            spawnParticles(ball.x, H - halfBall, "#eef4ff", 6);
+          }
+
+          // Left paddle collision
+          if (
+            ball.vx < 0 &&
+            ball.x - halfBall <= leftPaddle.x + PADDLE_W &&
+            ball.x + halfBall >= leftPaddle.x &&
+            ball.y + halfBall >= leftPaddle.y &&
+            ball.y - halfBall <= leftPaddle.y + PADDLE_H
+          ) {
+            handlePaddleBounce(leftPaddle, true);
+            break;
+          }
+
+          // Right paddle collision
+          if (
+            ball.vx > 0 &&
+            ball.x + halfBall >= rightPaddle.x &&
+            ball.x - halfBall <= rightPaddle.x + PADDLE_W &&
+            ball.y + halfBall >= rightPaddle.y &&
+            ball.y - halfBall <= rightPaddle.y + PADDLE_H
+          ) {
+            handlePaddleBounce(rightPaddle, false);
+            break;
+          }
+
+          // Scoring
+          if (ball.x + halfBall < 0) {
+            scorePoint("right");
+            break;
+          } else if (ball.x - halfBall > W) {
+            scorePoint("left");
+            break;
+          }
+        }
+
+        state.trail.push({ x: ball.x, y: ball.y });
+        if (state.trail.length > 10) state.trail.shift();
+      }
+
+      function scorePoint(side) {
+        if (side === "left") {
+          leftPaddle.score += 1;
+          state.serveDir = 1;
+          spawnParticles(W - 10, ball.y, "#4df0ff", 18);
+        } else {
+          rightPaddle.score += 1;
+          state.serveDir = -1;
+          spawnParticles(10, ball.y, "#ff5c8a", 18);
+        }
+
+        if (leftPaddle.score >= state.winScore || rightPaddle.score >= state.winScore) {
+          if (leftPaddle.score >= state.winScore) {
+            state.winner = "PLAYER 1";
+          } else {
+            state.winner = state.mode === "1p" ? "CPU" : "PLAYER 2";
+          }
+          state.phase = "gameover";
+          sfx.win();
+          updateUI();
+        } else {
+          sfx.score();
+          resetBall(state.serveDir);
+          state.phase = "serve";
+          state.serveTimer = 0.6;
+        }
+      }
+
+      function updateParticles(dt) {
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+      }
+
+      function update(dt) {
+        updateParticles(dt);
+
+        if (state.phase === "serve") {
+          updatePaddles(dt);
+          state.serveTimer -= dt;
+          if (state.serveTimer <= 0) {
+            state.phase = "playing";
+          }
+          return;
+        }
+
+        if (state.phase !== "playing") return;
+
+        updatePaddles(dt);
+        updateBall(dt);
+      }
+
+      function drawPaddle(paddle, baseColor) {
+        ctx.save();
+        const flashMix = paddle.flash;
+        ctx.fillStyle = flashMix > 0.2 ? "#ffffff" : baseColor;
+        ctx.shadowColor = baseColor;
+        ctx.shadowBlur = 14 + flashMix * 16;
+        ctx.fillRect(paddle.x, paddle.y, PADDLE_W, PADDLE_H);
+        ctx.restore();
+      }
+
+      function draw() {
+        // Background
+        ctx.fillStyle = "#04060a";
+        ctx.fillRect(0, 0, W, H);
+
+        // Center dashed net
+        ctx.save();
+        ctx.fillStyle = "rgba(238, 244, 255, 0.18)";
+        const dashH = 16;
+        const gap = 14;
+        for (let y = 12; y < H - 12; y += dashH + gap) {
+          ctx.fillRect(W / 2 - 2, y, 4, dashH);
+        }
+        ctx.restore();
+
+        // Scoreboard
+        ctx.save();
+        ctx.font = "700 68px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "rgba(77, 240, 255, 0.85)";
+        ctx.fillText(String(leftPaddle.score), W / 2 - 110, 28);
+        ctx.fillStyle = "rgba(255, 92, 138, 0.85)";
+        ctx.fillText(String(rightPaddle.score), W / 2 + 110, 28);
+
+        // Labels & rally counter
+        ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+        ctx.fillStyle = "rgba(132, 148, 173, 0.7)";
+        ctx.fillText("P1", W / 2 - 110, 102);
+        ctx.fillText(state.mode === "1p" ? `CPU (${state.difficulty.toUpperCase()})` : "P2", W / 2 + 110, 102);
+
+        if (state.rally >= 3 && (state.phase === "playing" || state.phase === "paused")) {
+          ctx.fillStyle = "rgba(238, 244, 255, 0.45)";
+          ctx.fillText(`RALLY ${state.rally}`, W / 2, H - 28);
+        }
+        ctx.restore();
+
+        // Ball trail
+        for (let i = 0; i < state.trail.length; i++) {
+          const t = state.trail[i];
+          const alpha = ((i + 1) / state.trail.length) * 0.28;
+          const size = BALL_SIZE * (0.45 + ((i + 1) / state.trail.length) * 0.5);
+          ctx.fillStyle = `rgba(238, 244, 255, ${alpha.toFixed(3)})`;
+          ctx.fillRect(t.x - size / 2, t.y - size / 2, size, size);
+        }
+
+        // Particles
+        for (const p of state.particles) {
+          ctx.save();
+          ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          ctx.restore();
+        }
+
+        // Paddles
+        drawPaddle(leftPaddle, "#4df0ff");
+        drawPaddle(rightPaddle, "#ff5c8a");
+
+        // Ball
+        if (state.phase !== "menu") {
+          ctx.save();
+          ctx.fillStyle = "#ffffff";
+          ctx.shadowColor = "#ffffff";
+          ctx.shadowBlur = state.phase === "serve" ? 20 : 12;
+          const pulse = state.phase === "serve" ? Math.sin(performance.now() * 0.015) * 2 : 0;
+          const s = BALL_SIZE + pulse;
+          ctx.fillRect(ball.x - s / 2, ball.y - s / 2, s, s);
+          ctx.restore();
+        }
+      }
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.033, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      // Keyboard events
+      window.addEventListener("keydown", (e) => {
+        if (["ArrowUp", "ArrowDown", "Space"].includes(e.code)) {
+          e.preventDefault();
+        }
+        keys.add(e.code);
+
+        if (e.code === "Space") {
+          if (state.phase === "menu" || state.phase === "gameover") {
+            startOrResume();
+          } else {
+            togglePause();
+          }
+        } else if (e.code === "KeyR") {
+          resetMatch(state.phase === "playing" || state.phase === "serve" || state.phase === "paused");
+        } else if (e.code === "KeyM") {
+          soundBtn.click();
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        keys.delete(e.code);
+      });
+
+      // Mouse control (1P mode)
+      function canvasCoords(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((clientX - rect.left) / rect.width) * W,
+          y: ((clientY - rect.top) / rect.height) * H,
+        };
+      }
+
+      canvas.addEventListener("mousemove", (e) => {
+        if (state.mode !== "1p") return;
+        if (state.phase !== "playing" && state.phase !== "serve") return;
+        pointerYLeft = canvasCoords(e.clientX, e.clientY).y;
+      });
+
+      // Touch controls (1P anywhere, 2P left/right halves)
+      function handleTouches(e) {
+        if (state.phase !== "playing" && state.phase !== "serve") return;
+        e.preventDefault();
+        for (const touch of e.touches) {
+          const pt = canvasCoords(touch.clientX, touch.clientY);
+          if (state.mode === "1p" || pt.x < W / 2) {
+            pointerYLeft = pt.y;
+          } else {
+            pointerYRight = pt.y;
+          }
+        }
+      }
+
+      canvas.addEventListener("touchstart", handleTouches, { passive: false });
+      canvas.addEventListener("touchmove", handleTouches, { passive: false });
+
+      // Topbar button bindings
+      document.querySelectorAll("[data-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-mode]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.mode = btn.dataset.mode;
+          pointerYLeft = null;
+          pointerYRight = null;
+          resetMatch(false);
+        });
+      });
+
+      document.querySelectorAll("[data-diff]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-diff]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.difficulty = btn.dataset.diff;
+          updateUI();
+        });
+      });
+
+      document.querySelectorAll("[data-win]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-win]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.winScore = Number(btn.dataset.win);
+          resetMatch(false);
+        });
+      });
+
+      startBtn.addEventListener("click", startOrResume);
+      pauseBtn.addEventListener("click", togglePause);
+      resetBtn.addEventListener("click", () => resetMatch(false));
+
+      soundBtn.addEventListener("click", () => {
+        state.soundEnabled = !state.soundEnabled;
+        soundBtn.textContent = `Sound: ${state.soundEnabled ? "ON" : "OFF"}`;
+        soundBtn.setAttribute("aria-pressed", String(state.soundEnabled));
+        if (state.soundEnabled) ensureAudio();
+      });
+
+      resetMatch(false);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
